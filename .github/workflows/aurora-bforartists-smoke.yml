@@ -1,0 +1,36 @@
+name: Aurora Bforartists upstream runtime
+on:
+  push:
+    branches: [aurora-ai-native]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bforartists:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts/startup/bl_ui
+            tests/python
+          sparse-checkout-cone-mode: true
+      - name: Download verified portable Bforartists 5.3.0
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --fail --location --retry 3 --output Bforartists-5.3.0-Linux.tar.xz https://github.com/Bforartists/Bforartists/releases/download/v5.3.0/Bforartists-5.3.0-Linux.tar.xz
+          echo "4d90613a489a9f3f44017cf87dc5a147b44f3ce7d8b6fd0a5662635ca8094cda  Bforartists-5.3.0-Linux.tar.xz" | sha256sum --check -
+          mkdir -p upstream-bfa
+          tar -xf Bforartists-5.3.0-Linux.tar.xz -C upstream-bfa
+      - name: Test committed modules in actual Bforartists runtime
+        env:
+          AURORA_TEST_ROOT: ${{ github.workspace }}
+          AURORA_DAE_FIXTURES: ${{ runner.temp }}/aurora-bfa-dae
+          OPENAI_API_KEY: ""
+        run: |
+          set -euo pipefail
+          binary=$(find "$RUNNER_TEMP/upstream-bfa" -type f -iname bforartists -executable -print -quit)
+          test -n "$binary"
+          "$binary" --background --factory-startup --python-exit-code 1 --python tests/python/aurora_native_smoke.py
